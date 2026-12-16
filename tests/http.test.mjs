@@ -17,6 +17,8 @@ test('real local HTTP server: assets, session cookie, reservations endpoint and 
   const session=await fetch(addr+'/api/session',{method:'POST',headers:{origin:addr,'content-type':'application/json'},body:'{}'});
   assert.equal(session.status,201);const cookie=session.headers.get('set-cookie').split(';')[0];
   const list=await fetch(addr+'/api/bookings',{headers:{cookie}});assert.equal(list.status,200);assert.deepEqual((await list.json()).bookings,[]);
+  const reads=await Promise.all(Array.from({length:60},()=>fetch(addr+'/api/bookings',{headers:{cookie}})));
+  for(const response of reads){assert.equal(response.status,200);assert.deepEqual((await response.json()).bookings,[]);}
   const rejected=await fetch(addr+'/api/session',{method:'POST',headers:{origin:'https://external.invalid','content-type':'application/json'},body:'{}'});assert.equal(rejected.status,403);
   const bad=await new Promise((resolve,reject)=>{const req=request(addr,{headers:{host:'example.invalid'}},res=>{res.resume();resolve(res.statusCode)});req.on('error',reject);req.end()});assert.equal(bad,400);
  }finally{if(child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');child.kill();await exited.catch(()=>{});}}

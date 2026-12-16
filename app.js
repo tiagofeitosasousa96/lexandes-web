@@ -21,9 +21,8 @@
  const api=async(path,body)=>{
   const options=body===undefined?{cache:'no-store',credentials:'same-origin'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),credentials:'same-origin',cache:'no-store'};
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
-  let response;try{response=await fetch(path,{...options,signal:controller.signal});}catch{throw new Error('No se pudo conectar con el servidor. Revisa las reservas antes de repetir.');}finally{clearTimeout(timer);}
-  let data;try{data=await response.json();}catch{throw new Error('La agenda necesita el servidor LexAndes. GitHub Pages no ejecuta el backend; usa npm run dev o el alojamiento compatible.');}
-  if(!response.ok){const error=new Error(data.error||'No se pudo completar la solicitud.');error.status=response.status;throw error;}
+  let response,data;try{response=await fetch(path,{...options,signal:controller.signal});try{data=await response.json();}catch(e){if(controller.signal.aborted)throw e;throw new Error('La agenda necesita el servidor LexAndes. Si el sitio es estático, usa npm run dev o el alojamiento compatible.');}}catch(e){if(controller.signal.aborted||!response)throw new Error('No se pudo conectar con el servidor. Revisa las reservas antes de repetir.');throw e;}finally{clearTimeout(timer);}
+  if(!response.ok){const retry=response.headers.get('Retry-After');const error=new Error((data.error||'No se pudo completar la solicitud.')+(response.status===429&&retry?' Reintenta en '+retry+' segundos.':''));error.status=response.status;throw error;}
   return data;
  };
  function syncSubmit(){$('submit-booking').disabled=!ready||submitting||bookings.length>=6||!services.has($('service').value)||!selectedDate||!validDay(selectedDate)||!slots.includes(selectedSlot)||booked.has(dateKey(selectedDate)+' '+selectedSlot)||!$('lead-form').querySelector('[name=consent]').checked;}
@@ -60,6 +59,7 @@
    bookings=data.bookings;ready=true;drawBookings();return true;
   }catch(e){
    if(generation!==refreshGeneration)return false;
+   ready=false;
    $('reservation-status').textContent='No se pudo consultar el servidor. '+e.message;
    $('reservations').replaceChildren();bookings=[];booked.clear();renderSlots();syncSubmit();return false;
   }finally{if(generation===refreshGeneration){refreshing=false;$('refresh-bookings').disabled=false;}}

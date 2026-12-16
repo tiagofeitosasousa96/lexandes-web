@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {openDb} from '../scripts/sqlite-adapter.mjs';
 import worker from '../dist/server/index.js';
 const origin='https://lexandes.test';
-const call=(db,path,opts={})=>worker.fetch(new Request(origin+path,opts),{DB:db});
+const call=(db,path,opts={})=>worker.fetch(new Request(origin+path,opts),{DB:db,RATE_LIMIT_KEY:'test-only-fake-rate-limit-key-123456789'});
 async function session(db){
  const r=await post(db,'','/api/session',{});
  assert.equal(r.status,201);
@@ -29,7 +29,7 @@ test('HTTP security, SEO, assets and 404',async()=>{
  const db=openDb();try{
   const r=await call(db,'/');assert.equal(r.status,200);
   const h=r.headers,html=await r.text();
-  for(const header of ['content-security-policy','x-content-type-options','x-frame-options','referrer-policy','permissions-policy','strict-transport-security','x-robots-tag'])assert.ok(h.has(header),header);
+  for(const header of ['content-security-policy','x-content-type-options','x-frame-options','referrer-policy','permissions-policy','strict-transport-security','x-robots-tag','cross-origin-resource-policy','cross-origin-opener-policy'])assert.ok(h.has(header),header);
   assert.match(h.get('content-security-policy'),/frame-ancestors 'none'/);
   assert.match(h.get('cache-control'),/no-store/);
   assert.match(html,/<html lang="es-CL">/);assert.match(html,/<meta name="description"/);assert.match(html,/<meta name="robots" content="noindex,nofollow"/);
@@ -74,6 +74,7 @@ test('authorization: visitor isolation, absent/invalid cookie, cross-origin and 
   assert.equal((await (await list(db,a)).json()).bookings.length,1);
   assert.equal((await post(db,a,'/api/bookings',{...payload,slot:'10:00'},{headers:{origin:'https://other.test'}})).status,403);
   assert.equal((await call(db,'/api/bookings',{headers:{cookie:a,'sec-fetch-site':'cross-site'}})).status,403);
+  assert.equal((await call(db,'/api/bookings',{headers:{cookie:a,'sec-fetch-site':'same-site'}})).status,403);
   assert.equal((await call(db,'/api/bookings',{method:'POST',headers:{cookie:a,'content-type':'application/json'},body:JSON.stringify(payload)})).status,403);
  }finally{db.close();}
 });
@@ -147,5 +148,54 @@ test('anonymous session creation has a global burst ceiling without blocking exi
   assert.equal((await post(db,c,'/api/session',{})).status,200);
   assert.equal((await list(db,c)).status,200);
   assert.match((await call(db,'/app.js?v=4')).headers.get('cache-control'),/no-store/);
+ }finally{db.close();}
+});
+
+test('private network throttling, separate clients, no raw address stored, Retry-After',async t=>{
+ const db=openDb();try{
+  const now=Date.now();t.mock.method(Date,'now',()=>now);
+  const options={headers:{'cf-connecting-ip':'192.0.2.10'}};
+  const responses=await Promise.all(Array.from({length:10},()=>post(db,'','/api/session',{},options)));
+  assert.equal(responses.filter(r=>r.status===201).length,8);
+  assert.equal(responses.filter(r=>r.status===429).length,2);
+  assert.ok(Number(responses.find(r=>r.status===429).headers.get('retry-after'))>0);
+  assert.equal((await post(db,'','/api/session',{},{headers:{'cf-connecting-ip':'192.0.2.11'}})).status,201);
+  const rows=(await db.prepare("SELECT scope FROM demo_rate_limits WHERE scope LIKE 'client:%'").bind().all()).results;
+  assert.equal(rows.length,2);for(const row of rows)assert.match(row.scope,/^client:[a-f0-9]{64}$/);
+  assert.equal(JSON.stringify(rows).includes('192.0.2.'),false);
+  const missing=await worker.fetch(new Request(origin+'/api/session',{method:'POST',headers:{origin,'content-type':'application/json','cf-connecting-ip':'192.0.2.10'},body:'{}'}),{DB:db});
+  assert.equal(missing.status,503);
+ }finally{db.close();}
+});
+test('concurrent mutation ceiling is atomic and existing reads remain available',async t=>{
+ const db=openDb();try{
+  const now=Date.now();t.mock.method(Date,'now',()=>now);
+  const c=await session(db);
+  const responses=await Promise.all(Array.from({length:25},()=>post(db,c,'/api/bookings',{...payload,consent:false})));
+  assert.equal(responses.filter(r=>r.status===400).length,20);
+  assert.equal(responses.filter(r=>r.status===429).length,5);
+  assert.equal((await list(db,c)).status,200);
+  assert.equal((await (await list(db,c)).json()).bookings.length,0);
+ }finally{db.close();}
+});
+test('global mutation budget, expiration and recovery',async t=>{
+ const db=openDb();try{
+  let now=Date.now();t.mock.method(Date,'now',()=>now);
+  const cookies=[];for(let i=0;i<10;i++)cookies.push(await session(db));
+  const results=await Promise.all(cookies.flatMap(c=>Array.from({length:20},()=>post(db,c,'/api/bookings',{...payload,consent:false}))));
+  assert.equal(results.filter(r=>r.status===400).length,180);
+  assert.equal(results.filter(r=>r.status===429).length,20);
+  now+=61000;
+  assert.equal((await post(db,cookies[0],'/api/bookings',payload)).status,201);
+  const expired=(await db.prepare('SELECT scope FROM demo_rate_limits WHERE expires_at<=?').bind(now).all()).results;assert.equal(expired.length,0);
+ }finally{db.close();}
+});
+
+test('global session attempt budget bounds creation of network counter rows',async t=>{
+ const db=openDb();try{const now=Date.now();t.mock.method(Date,'now',()=>now);
+  const rs=await Promise.all(Array.from({length:125},(_,i)=>post(db,'','/api/session',{},{headers:{'cf-connecting-ip':'192.0.2.'+(i+1)}})));
+  assert.equal(rs.filter(r=>r.status===201).length,30);
+  assert.equal(rs.filter(r=>r.status===429).length,95);
+  const rows=(await db.prepare("SELECT scope FROM demo_rate_limits WHERE scope LIKE 'client:%'").bind().all()).results;assert.equal(rows.length,120);
  }finally{db.close();}
 });

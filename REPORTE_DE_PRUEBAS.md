@@ -1,4 +1,4 @@
-# Informe técnico — revisión independiente LexAndes v4
+# Informe técnico — revisión técnica LexAndes v5
 **Fecha:** 16/12/2026  
 **Global Smart Solutions · Tiago Feitosa Sousa**
 
@@ -32,29 +32,33 @@ Ejecutar `npm test` (compila automáticamente) y `npm run dev` con Node 24.24.0 
 | Interfaz simulada: sesión, selección y fallo de servidor | Aprobado |
 | Servidor HTTP local y validación de host | Aprobado |
 | Límite de creación de sesiones y política de caché del JS | Aprobado |
+| Límite por red (HMAC), cabecera Retry-After, clave ausente | Aprobado |
+| Límite atómico de escritura por sesión | Aprobado |
+| Límite global de escritura, vencimiento y recuperación (200 operaciones concurrentes) | Aprobado |
+| Límite global de intentos para acotar contadores de red | Aprobado |
 
-**12 grupos aprobados, 0 fallidos.** Las pruebas usan SQLite real y, para lógica de interfaz, un DOM simulado; no equivalen a pruebas de navegador.
+**16 grupos aprobados, 0 fallidos.** Las pruebas usan SQLite real y, para lógica de interfaz, un DOM simulado; no equivalen a pruebas de navegador.
 
-## Validación hospedada (16/12/2026)
-
-URL: https://lexandes-demo-juridica-tiago.rollingkrill128.chatgpt.site/
-
-| Verificación manual en Chrome real, HTTPS | Resultado |
-|---|---|
-| Publicación v4 con migración D1 | El despliegue informó éxito |
-| Carga de la interfaz y consulta de reservas | Aprobado |
-| Ejemplo, elección de día/hora y consentimiento | Aprobado |
-| Reserva confirmada con referencia del servidor | Aprobado |
-| Recarga: persistencia y horario no disponible | Aprobado |
-| Cancelación y recuperación del horario | Aprobado |
-| Lista sin reservas de prueba al finalizar | Aprobado |
-| Google Maps: carga del mapa interactivo de referencia | Aprobado |
-| WhatsApp: diálogo y enlace visibles | Aprobado (sin enviar mensaje) |
-
-Se observó la interfaz de escritorio. No se probó esta versión en un dispositivo móvil real. La consola del navegador mostró mensajes de la extensión del entorno de prueba; no se declara una consola totalmente libre de errores.
-
-## Límites restantes
-- No se ejecutó una auditoría independiente, un test de penetración ni una prueba de carga sobre D1. Los tests automatizados son locales con SQLite; el flujo funcional hospedado se verificó por navegador.
-- Los límites globales acotan almacenamiento y ráfagas, pero no evitan agotamiento deliberado de capacidad y no sustituyen controles de abuso por IP/identidad, WAF, monitoreo y limpieza programada.
+## Estado de despliegue y pendientes
+- v4 es una revisión demostrativa preparada para publicación hospedada; el estado del despliegue se comprueba por separado. Al desplegar, aplicar la migración 0001 antes de activar el código. Las reservas ficticias de v3 no se conservan al crear los espacios nuevos.
+- Pendiente prueba real en navegador (móvil/escritorio), ensayo sobre Cloudflare D1, integración externa actual y auditoría independiente.
+- El límite global acota almacenamiento, pero no evita agotamiento de capacidad y no sustituye protección de abuso por IP/identidad, WAF, monitoreo ni limpieza programada.
 - La agenda sigue siendo demostrativa, sin información personal ni citas reales, sin autenticación de personal ni disponibilidad global. No se declara apta para uso jurídico comercial.
-- ValoraWeb no proporcionó una lista precisa de sus hallazgos; no puede afirmarse que todos hayan sido corregidos.
+
+## Refuerzo v5
+- Límite de 8 sesiones nuevas por red cada 10 minutos; identificador HMAC temporal con secreto alojado, sin persistencia de dirección en texto puro. Límite global de intentos y operaciones de escritura. Respuestas 429 con Retry-After.
+- Prueba local de 200 operaciones concurrentes y 60 consultas HTTP concurrentes. No representa una certificación de carga en D1.
+- Mejoras en controles táctiles y textos de pantallas estrechas.
+- La validación del despliegue v5 se realizó en Chrome real.
+
+### Validación hospedada de v5 (16/12/2026)
+
+Publicación número 5: exitosa, con migración de contadores y clave privada configurada en el entorno de alojamiento. URL: https://lexandes-demo-juridica-tiago.rollingkrill128.chatgpt.site/.
+
+- Carga del HTML v5 y consulta al servidor: aprobadas.
+- Creación de reserva ficticia, confirmación, recarga con persistencia y cancelación: aprobadas.
+- Lista sin reservas de prueba al finalizar: confirmada.
+- Google Maps: mapa interactivo cargado. WhatsApp: diálogo y enlace de selección visibles, sin envío.
+- Interfaz de escritorio: ancho de 1348px sin desbordamiento horizontal observado. La revisión CSS incluye anchos estrechos, pero este navegador no permitió cambiar el ancho de su ventana; no se certifica un dispositivo móvil real.
+
+Los límites de red y las ráfagas fueron verificados con pruebas locales aisladas, no mediante tráfico intensivo contra el sitio público. La nueva clave se conserva solo en el entorno seguro. No es una auditoría independiente ni garantía de seguridad absoluta.

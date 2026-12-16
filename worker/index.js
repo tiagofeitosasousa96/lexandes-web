@@ -11,6 +11,9 @@ const SESSION_TTL=30*86400000;
 const SESSION_CAP=1000;
 const SESSION_BURST=30;
 const SESSION_WINDOW_MS=60000;
+const CLIENT_WINDOW_MS=10*60000, CLIENT_LIMIT=8, SESSION_ATTEMPT_LIMIT=120;
+const WRITE_WINDOW_MS=60000, OWNER_WRITE_LIMIT=20, GLOBAL_WRITE_LIMIT=180;
+
 function randomHex(n){return Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('');}
 function dateRange(){
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
@@ -26,7 +29,7 @@ function validDate(v){
 function headers(type,extra={}){
  return new Headers({
  'Content-Type':type,'Content-Security-Policy':"default-src 'none'; script-src 'self' 'sha256-"+JSONLD_HASH+"'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src https://www.google.com https://maps.google.com; form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'",
- 'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer',
+ 'Cross-Origin-Resource-Policy':'same-origin','Cross-Origin-Opener-Policy':'same-origin','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer',
  'Permissions-Policy':'camera=(), microphone=(), geolocation=(), payment=()',
  'Strict-Transport-Security':'max-age=31536000','X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store',...extra});
 }
@@ -48,6 +51,22 @@ async function activeOwner(req,db,now=Date.now()){
  const result=await db.prepare('SELECT owner FROM demo_sessions WHERE owner=? AND expires_at>?').bind(owner,now).all();
  return result.results.length===1?owner:null;
 }
+async function consumeRate(db,scope,windowMs,limit,now=Date.now()){
+ const start=Math.floor(now/windowMs)*windowMs,end=start+windowMs;
+ const result=await db.prepare('INSERT INTO demo_rate_limits(scope,window_start,expires_at,hits) VALUES (?,?,?,1) ON CONFLICT(scope,window_start) DO UPDATE SET hits=hits+1 WHERE hits<?').bind(scope,start,end,limit).run();
+ return {allowed:result.meta.changes===1,retry:Math.max(1,Math.ceil((end-now)/1000))};
+}
+const limited=retry=>json({error:'Demasiadas solicitudes. Espera unos instantes y vuelve a intentar.'},429,{'Retry-After':String(retry)});
+async function networkScope(req,env,now){
+ // The hosting edge supplies this header. Never persist the address itself.
+ const address=req.headers.get('cf-connecting-ip');
+ if(!address)return null;
+ if(typeof env.RATE_LIMIT_KEY!=='string'||env.RATE_LIMIT_KEY.length<32)throw new Error('Missing rate key');
+ const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.RATE_LIMIT_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const window=Math.floor(now/CLIENT_WINDOW_MS);
+ const sign=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(window+'|'+address)));
+ return 'client:'+Array.from(sign,b=>b.toString(16).padStart(2,'0')).join('');
+}
 async function issueSession(req,db){
  const now=Date.now();
  // Bound storage and session-issuance bursts for the anonymous demonstration.
@@ -57,6 +76,7 @@ async function issueSession(req,db){
  // Only successful issuance triggers bounded expiration cleanup.
  await db.prepare('DELETE FROM bookings WHERE date<=? OR NOT EXISTS (SELECT 1 FROM demo_sessions WHERE demo_sessions.owner=bookings.owner AND expires_at>?)').bind(dateRange().today,now).run();
  await db.prepare('DELETE FROM demo_sessions WHERE expires_at<=?').bind(now).run();
+ await db.prepare('DELETE FROM demo_rate_limits WHERE expires_at<=?').bind(now).run();
  return COOKIE+'='+token+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000';
 }
 async function readJson(req){
@@ -77,7 +97,7 @@ async function api(req,env,url){
  const allowed=url.pathname==='/api/bookings'?['GET','POST']:['/api/bookings/cancel','/api/session'].includes(url.pathname)?['POST']:null;
  if(!allowed)return fail('Ruta no encontrada.',404);
  if(!allowed.includes(req.method))return json({error:'Método no permitido.'},405,{Allow:allowed.join(', ')});
- if(req.headers.get('sec-fetch-site')==='cross-site')return fail('Origen no permitido.',403);
+ if(['cross-site','same-site'].includes(req.headers.get('sec-fetch-site')))return fail('Origen no permitido.',403);
  if(req.method==='POST'&&req.headers.get('origin')!==url.origin)return fail('Origen no permitido.',403);
  if(!env.DB)return fail('Base de datos no disponible.',503);
  const db=env.DB;
@@ -85,8 +105,14 @@ async function api(req,env,url){
   let body;try{body=await readJson(req);}catch{return fail('Solicitud inválida.',400);}
   if(!exact(body,[]))return fail('Solicitud inválida.',400);
   if(await activeOwner(req,db))return json({ready:true});
+  const now=Date.now();
+  const attempt=await consumeRate(db,'global:session-attempts',SESSION_WINDOW_MS,SESSION_ATTEMPT_LIMIT,now);
+  if(!attempt.allowed)return limited(attempt.retry);
+  await db.prepare('DELETE FROM demo_rate_limits WHERE expires_at<=?').bind(now).run();
+  const scope=await networkScope(req,env,now);
+  if(scope){const rate=await consumeRate(db,scope,CLIENT_WINDOW_MS,CLIENT_LIMIT,now);if(!rate.allowed)return limited(rate.retry);}
   const session=await issueSession(req,db);
-  return session?json({ready:true},201,{'Set-Cookie':session}):fail('La demostración alcanzó su capacidad temporal.',429);
+  return session?json({ready:true},201,{'Set-Cookie':session}):limited(60);
  }
  if(!cookie(req))return fail('Recarga la página para iniciar tu espacio de prueba.',401);
  const owner=await activeOwner(req,db);
@@ -96,6 +122,11 @@ async function api(req,env,url){
   const rows=await db.prepare('SELECT id,date,slot,service,mode FROM bookings WHERE owner=? AND date>? ORDER BY date,slot LIMIT 6').bind(owner,today).all();
   return json({bookings:rows.results,limit:LIMIT,scope:'private-browser-demo'});
  }
+ const now=Date.now(),ownerRate=await consumeRate(db,'owner:'+owner,WRITE_WINDOW_MS,OWNER_WRITE_LIMIT,now);
+ if(!ownerRate.allowed)return limited(ownerRate.retry);
+ const globalRate=await consumeRate(db,'global:writes',WRITE_WINDOW_MS,GLOBAL_WRITE_LIMIT,now);
+ if(!globalRate.allowed)return limited(globalRate.retry);
+ await db.prepare('DELETE FROM demo_rate_limits WHERE expires_at<=?').bind(now).run();
  let body;try{body=await readJson(req);}catch{return fail('Solicitud inválida o demasiado grande.',400);}
  if(url.pathname==='/api/bookings'){
   if(!exact(body,['date','slot','service','mode','consent'])||!validDate(body.date)||!SLOTS.has(body.slot)||!SERVICES.has(body.service)||!MODES.has(body.mode)||body.consent!==true)return fail('Datos de reserva inválidos.',400);
