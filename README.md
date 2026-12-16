@@ -1,49 +1,73 @@
-# LexAndes — sitio jurídico comercial (v2)
+# LexAndes — demostración jurídica v3
 
-Demostración técnica de Tiago Feitosa Sousa para ValoraWeb. LexAndes es una marca ficticia; no constituye un estudio real ni representa una afiliación comercial confirmada.
+Global Smart Solutions · Tiago Feitosa Sousa · evaluación de ValoraWeb.
 
-## Ejecutar y publicar
+**Marca ficticia, entorno de prueba.** No es un estudio jurídico real, no presta asesoría, no recibe pagos y no representa una colaboración comercial confirmada. Se conserva el diseño de v2 y se sustituye la agenda en memoria por un servicio de reservas verificable.
 
-HTML, CSS y JavaScript sin paquetes externos ni API keys. En el repositorio original los archivos web están en dist/. El paquete preparado para subir desde un teléfono contiene estos mismos archivos en la raíz.
+## Ejecutar las pruebas sin servicios externos
+
+Requisitos: Node.js 24 (Node 22.13+ con SQLite integrado), npm. No hay paquetes npm externos ni claves API.
 
 ```sh
-python3 -m http.server 8080 --directory dist
+npm run build
+npm test
+npm run dev
 ```
 
-Si los archivos están en la raíz, ejecutar `python3 -m http.server 8080`.
-En GitHub Pages usar Settings → Pages → Deploy from a branch → main / (root) si se utiliza el paquete móvil. La estructura original dist/ incluye un workflow GitHub Actions.
+Abrir http://localhost:5173. La base SQLite local se crea en `lexandes-local.sqlite` y persiste al reiniciar. El despliegue hospedado utiliza Cloudflare Workers y D1 en vez de SQLite local; la migración SQL y las consultas son las mismas. El archivo `.openai/hosting.json` declara la conexión D1 `DB`. GitHub Pages (HTML estático) no ejecuta el servidor; GitHub Actions ejecuta compilación y pruebas. El sitio puede desplegarse con la infraestructura compatible con Worker y D1.
 
-## Funcionalidades
+## Funcionalidad verificable
 
-- Identidad visual editorial en verde bosque, terracota, tipografía serif y composición adaptable a móvil.
-- Selección de área desde los servicios, calendario mensual navegable, fechas hábiles futuras (hasta 30 días desde hoy), zona horaria America/Santiago y horarios discretos.
-- Reserva ficticia validada, referencia de prueba y descarga de comprobante. Un horario reservado queda bloqueado en la sesión actual de esa página; recargar borra el estado. No es una agenda real ni compartida.
-- Google Maps: iframe cargado solo al pulsar el botón y enlace externo con consulta fija de un lugar público (Plaza de Armas, Santiago). No es la dirección de un estudio real.
-- WhatsApp: vista previa de mensaje, copia al portapapeles y enlace wa.me sin número de teléfono para elegir un contacto. No se asigna un número ajeno ni se envían mensajes automáticamente.
-- Preguntas frecuentes, navegación móvil y controles accesibles mediante teclado.
+- Agenda mensual: días hábiles futuros en horario de Santiago de Chile, horizonte de 30 días; seis horarios por día.
+- El servidor valida área, fecha, horario, modalidad y consentimiento. Al confirmar, devuelve una referencia y guarda la reserva en base de datos.
+- Mis reservas: consulta después de recargar, cancelación, liberación del horario y comprobante descargable. Límite de seis reservas futuras por espacio.
+- Los espacios están aislados por una cookie aleatoria de navegador, válida por 30 días, no por usuario registrado. La reserva es exclusiva dentro del espacio; no representa la disponibilidad compartida de ningún despacho. No funciona como agenda global real ni sincroniza entre distintos navegadores.
+- No se solicitan nombre, correo, teléfono ni detalles jurídicos. Se almacenan exclusivamente datos técnicos de prueba.
+- Google Maps: acceso externo y mapa interactivo opcional de Plaza de Armas, ubicación pública de referencia.
+- WhatsApp: vista previa, copia del mensaje y enlace real de selección de contacto, sin teléfono ficticio asignado a un tercero ni envío automático. El visitante elige al destinatario.
+- FAQ, navegación móvil, controles de teclado y mensajes de estado y de error.
 
-## Archivos
+## Seguridad implementada
 
-- index.html: estructura semántica y controles.
-- style.css: identidad visual, breakpoints y estados.
-- app.js: agenda, validación, comprobantes, mapa y WhatsApp.
-- hero.webp: imagen conceptual generada por IA; no representa una oficina real.
-- favicon.svg: marca ficticia.
+- Cookie `__Host-lexandes` aleatoria de 256 bits, Secure, HttpOnly, SameSite=Strict, Path=/, sin Domain. Clave de alcance SHA-256 en base de datos.
+- Autorización por espacio en cada consulta/cancelación; nunca se entrega el identificador de otro visitante.
+- Validación de origen para operaciones de escritura, bloqueo de solicitudes cross-site, tipos y límites de cuerpo JSON, allowlists y consentimiento en servidor.
+- Consultas parametrizadas, restricción UNIQUE por espacio/fecha/hora y cuota atómica de seis reservas futuras.
+- Cabeceras HTTP CSP (incluye hash JSON-LD), frame-ancestors, anti-framing, nosniff, Referrer-Policy, Permissions-Policy, HSTS y no-store para HTML/API.
+- No hay secretos en el repositorio ni scripts de terceros. Los enlaces externos únicamente se abren a petición y con aislamiento de pestaña.
+- Esta demostración no es una auditoría de seguridad certificada. No incluye autenticación de personal, privilegios de administración, protección WAF/rate limiting global ni gestión clínica/jurídica de información. Para uso comercial real se requiere autenticación y roles, disponibilidad global transaccional, limitación global de abuso, retención y eliminación programada, monitorización, revisión de privacidad y validación legal y de seguridad independiente.
 
-## Pruebas de aceptación
+## SEO implementado
 
-1. Seleccionar un área desde el catálogo y verificar el valor en agenda.
-2. Cambiar mes y verificar que días pasados, fines de semana y días fuera de los próximos 30 días estén deshabilitados.
-3. Elegir día y horario y revisar resumen; completar datos con «Usar datos de ejemplo» y marcar consentimiento.
-4. Confirmar y comprobar fecha, hora, área, modalidad y referencia; descargar comprobante.
-5. Iniciar nueva reserva y seleccionar el mismo día: el horario previo debe quedar bloqueado.
-6. Intentar reserva sin área/fecha/hora o con un correo no perteneciente a example.com, example.org o example.net.
-7. Cargar mapa: debe solicitar un iframe de Google Maps; si el proveedor bloquea el embed, usar enlace externo.
-8. Abrir WhatsApp: verificar vista previa y copia; el enlace permite seleccionar destinatario y no manda mensaje por sí solo.
-9. Comprobar FAQ, foco de teclado y menú móvil.
+Título, descripción, idioma es-CL, estructura semántica, URL canónica, Open Graph, Twitter Cards, texto alternativo y JSON-LD WebSite; robots.txt y sitemap.xml servidos desde el sitio. Las etiquetas y cabeceras `noindex,nofollow` se mantienen deliberadamente: se trata de una firma ficticia y no debe posicionarse como negocio real. El sitemap es un ejemplo técnico; no se ha enviado a Google Search Console. No se atribuyen direcciones, colegiaturas, valoraciones ni profesionales inventados como reales. Configurar el dominio definitivo, datos reales verificados y política de indexación únicamente con autorización antes de producción.
 
-## Seguridad y límites
+## Cómo revisar
 
-CSP restrictiva mediante metaetiqueta, sin scripts externos, sin envío nativo de formulario, con frame-src limitado a dominios Google Maps; validación de opciones y longitud; textContent para valores dinámicos. Sin cookies propias, analítica, backend, ni persistencia. Las acciones voluntarias en Google Maps y WhatsApp se rigen por sus plataformas. No ingresar datos reales ni casos confidenciales. Sin certificación de seguridad.
+1. Abrir la agenda, seleccionar área, día laborable y horario, seleccionar modalidad y confirmar el consentimiento.
+2. Verificar referencia y descargar comprobante; recargar y comprobar la presencia de la reserva en «Mis reservas de prueba».
+3. Comprobar que el mismo horario se encuentra ocupado en el mismo espacio. Cancelar y verificar que vuelve a estar disponible.
+4. Abrir el sitio en un navegador privado separado: no debe acceder a las reservas del navegador original.
+5. Verificar mapa y enlace WhatsApp; son integraciones voluntarias, no canales reales de un despacho.
+6. Revisar `web/index.html`, `worker/index.js`, `drizzle/0000_booking.sql`, `tests/booking.test.mjs`, `web/robots.txt` y `web/sitemap.xml`.
+7. Ejecutar `npm run build && npm test` para reproducir los resultados de pruebas.
 
-Para producción se requiere backend HTTPS, validación de servidor y disponibilidad transaccional persistente, control de accesos, límites de abuso, privacidad revisada para Chile, dirección verificada y consentimiento del titular, y un número de WhatsApp Business perteneciente al estudio. Configurar cabeceras HTTP de seguridad y auditar accesibilidad y protección de datos. No se ofrece asesoría, pagos ni contratación real.
+### Resultados de las pruebas locales (16/12/2026)
+
+7 grupos automatizados: 7 aprobados, 0 fallidos, con SQLite real de prueba y la lógica del Worker. Se verificaron persistencia tras reabrir la base, reserva simultánea duplicada, cancelación y reutilización, aislamiento entre dos espacios, origen inválido/sin cookie, entradas inválidas (incluye cadenas de inyección), límite de tamaño, cuota, fallo de DB, cabeceras y SEO. No equivale a una prueba de penetración ni certifica el despliegue productivo. Las pruebas de servicios externos dependen de Google Maps y WhatsApp.
+
+## Código
+
+- `web/`: interfaz HTML, CSS, JavaScript, imagen y archivos SEO.
+- `worker/index.js`: API, validación y cabeceras.
+- `drizzle/`: migración SQL de esquema.
+- `scripts/`: compilación determinista, adaptación SQLite y servidor local.
+- `tests/`: pruebas de integración del Worker con SQLite.
+
+### Verificación manual de la interfaz local
+
+- Reserva creada desde el calendario: confirmación y referencia visibles.
+- Tras recargar el navegador: reserva conservada.
+- Mismo horario marcado no disponible.
+- Cancelación: registro eliminado y horario nuevamente disponible.
+- Google Maps: carga del mapa real de la ubicación pública de referencia comprobada.
+- WhatsApp: diálogo y enlace visibles; no se envió ningún mensaje.
