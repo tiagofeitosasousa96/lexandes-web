@@ -17,14 +17,16 @@
  let month = new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),1));
  let selectedDate = null, selectedSlot = null, receipt = null;
  const booked = new Set();
- let bookings=[], ready=false, submitting=false;
+ let bookings=[], ready=false, submitting=false, refreshGeneration=0, refreshing=false;
  const api=async(path,body)=>{
-  const response=await fetch(path,body===undefined?{cache:'no-store',credentials:'same-origin'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),credentials:'same-origin',cache:'no-store'});
-  let data;try{data=await response.json();}catch{throw new Error('El servidor no respondió correctamente.');}
-  if(!response.ok)throw new Error(data.error||'No se pudo completar la solicitud.');
+  const options=body===undefined?{cache:'no-store',credentials:'same-origin'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),credentials:'same-origin',cache:'no-store'};
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+  let response;try{response=await fetch(path,{...options,signal:controller.signal});}catch{throw new Error('No se pudo conectar con el servidor. Revisa las reservas antes de repetir.');}finally{clearTimeout(timer);}
+  let data;try{data=await response.json();}catch{throw new Error('La agenda necesita el servidor LexAndes. GitHub Pages no ejecuta el backend; usa npm run dev o el alojamiento compatible.');}
+  if(!response.ok){const error=new Error(data.error||'No se pudo completar la solicitud.');error.status=response.status;throw error;}
   return data;
  };
- function syncSubmit(){$('submit-booking').disabled=!ready||submitting||bookings.length>=6;}
+ function syncSubmit(){$('submit-booking').disabled=!ready||submitting||bookings.length>=6||!services.has($('service').value)||!selectedDate||!validDay(selectedDate)||!slots.includes(selectedSlot)||booked.has(dateKey(selectedDate)+' '+selectedSlot)||!$('lead-form').querySelector('[name=consent]').checked;}
  function drawBookings(){
   booked.clear();for(const b of bookings)booked.add(b.date+' '+b.slot);
   $('reservations').replaceChildren();
@@ -36,7 +38,7 @@
    const btn=document.createElement('button');btn.type='button';btn.className='cancel-booking';btn.textContent='Cancelar';
    btn.setAttribute('aria-label','Cancelar reserva '+b.date+' '+b.slot);
    btn.addEventListener('click',async()=>{
-    btn.disabled=true;try{await api('/api/bookings/cancel',{id:b.id});await refreshBookings();$('reservation-status').textContent='Reserva cancelada. El horario vuelve a estar disponible.';}catch(e){$('reservation-status').textContent=e.message;btn.disabled=false;}
+    btn.disabled=true;try{await api('/api/bookings/cancel',{id:b.id});const ok=await refreshBookings();if(ok)$('reservation-status').textContent='Reserva cancelada. El horario vuelve a estar disponible.';}catch(e){const message=e.message;await refreshBookings();$('reservation-status').textContent=message;btn.disabled=!ready;}
    });row.append(desc,btn);$('reservations').append(row);
   }
   $('reservation-status').textContent=bookings.length?bookings.length+' de 6 reservas guardadas en el servidor.':'Aún no tienes reservas de prueba.';
@@ -44,10 +46,23 @@
   renderSlots();syncSubmit();
  }
  async function refreshBookings(){
-  ready=false;syncSubmit();
+  const generation=++refreshGeneration;
+  ready=false;refreshing=true;syncSubmit();renderSlots();
+  $('refresh-bookings').disabled=true;
+  $('reservations').querySelectorAll('button').forEach(b=>b.disabled=true);
   $('reservation-status').textContent='Consultando el servidor…';
-  try{const data=await api('/api/bookings');bookings=data.bookings;ready=true;drawBookings();}
-  catch(e){$('reservation-status').textContent='No se pudo consultar el servidor. '+e.message;syncSubmit();}
+  try{
+   let data;
+   try{data=await api('/api/bookings');}
+   catch(e){if(e.status!==401)throw e;await api('/api/session',{});data=await api('/api/bookings');}
+   if(generation!==refreshGeneration)return false;
+   if(!Array.isArray(data.bookings))throw new Error('Respuesta de reservas inválida.');
+   bookings=data.bookings;ready=true;drawBookings();return true;
+  }catch(e){
+   if(generation!==refreshGeneration)return false;
+   $('reservation-status').textContent='No se pudo consultar el servidor. '+e.message;
+   $('reservations').replaceChildren();bookings=[];booked.clear();renderSlots();syncSubmit();return false;
+  }finally{if(generation===refreshGeneration){refreshing=false;$('refresh-bookings').disabled=false;}}
  }
  $('refresh-bookings').addEventListener('click',refreshBookings);
  const form=$('lead-form'), nav=$('navigation'), menu=document.querySelector('.menu');
@@ -55,6 +70,7 @@
  nav.addEventListener('click',e=>{if(e.target.closest('a')){nav.classList.remove('open');menu.setAttribute('aria-expanded','false');}});
  function updateSelection(){
   $('selection').textContent=[ $('service').value, selectedDate?formatDate.format(selectedDate):'',selectedSlot?selectedSlot+' (Chile)':''].filter(Boolean).join(' · ')||'Selecciona el área, día y horario.';
+  syncSubmit();
  }
  function renderCalendar(){
   $('month-title').textContent=formatMonth.format(month);
@@ -87,19 +103,20 @@
    b.setAttribute('aria-pressed',String(time===selectedSlot));
    b.addEventListener('click',()=>{selectedSlot=time;renderSlots();updateSelection();});$('slots').append(b);
   }
-  $('slot-status').textContent=!ready?'Consultando disponibilidad…':free?free+' horarios disponibles en tu espacio.':'No hay horarios disponibles para este día.';
+  $('slot-status').textContent=!ready?(refreshing?'Consultando disponibilidad…':'Disponibilidad no confirmada. Actualiza las reservas.'):free?free+' horarios disponibles en tu espacio.':'No hay horarios disponibles para este día.';
  }
  $('prev-month').addEventListener('click',()=>{month=new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()-1,1));renderCalendar();});
  $('next-month').addEventListener('click',()=>{month=new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()+1,1));renderCalendar();});
  $('service').addEventListener('change',updateSelection);
+ form.addEventListener('change',syncSubmit);
  function reset(){
   receipt=null;selectedDate=null;selectedSlot=null;form.reset();$('service').value='';$('form-error').textContent='';$('summary').replaceChildren();$('confirmation').hidden=true;form.hidden=false;renderCalendar();renderSlots();updateSelection();
  }
  document.querySelectorAll('[data-service]').forEach(b=>b.addEventListener('click',()=>{if(form.hidden)reset();if(services.has(b.dataset.service))$('service').value=b.dataset.service;updateSelection();$('agenda').scrollIntoView({behavior:'instant'});$('service').focus({preventScroll:true});}));
- $('sample').addEventListener('click',()=>{if(!$('service').value)$('service').value='Civil';form.querySelector('[name=consent]').checked=true;updateSelection();});
+ $('sample').addEventListener('click',()=>{if(!$('service').value)$('service').value='Civil';form.querySelector('[name=consent]').checked=true;if(ready&&!selectedSlot){for(let d=new Date(today.getTime()+86400000);d<=lastDay;d.setUTCDate(d.getUTCDate()+1)){if(!validDay(d))continue;const free=slots.find(t=>!booked.has(dateKey(d)+' '+t));if(free){selectedDate=new Date(d);selectedSlot=free;month=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1));break;}}}renderCalendar();renderSlots();updateSelection();});
  form.addEventListener('submit',async e=>{
   e.preventDefault();
-  if(submitting||!ready)return;
+  if(submitting||refreshing||!ready)return;
   const data=new FormData(form),mode=String(data.get('mode')||''),service=$('service').value;
   $('form-error').textContent='';
   if(!services.has(service)||!selectedDate||!validDay(selectedDate)||!slots.includes(selectedSlot)||booked.has(dateKey(selectedDate)+' '+selectedSlot)){

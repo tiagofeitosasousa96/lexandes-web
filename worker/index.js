@@ -7,6 +7,8 @@ const TOKEN=/^[a-f0-9]{64}$/;
 const REF=/^DEMO-[A-F0-9]{32}$/;
 const MAX_BYTES=2048;
 const LIMIT=6;
+const SESSION_TTL=30*86400000;
+const SESSION_CAP=1000;
 function randomHex(n){return Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('');}
 function dateRange(){
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
@@ -38,6 +40,22 @@ async function ownerKey(token){
  const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token)));
  return Array.from(h,b=>b.toString(16).padStart(2,'0')).join('');
 }
+async function activeOwner(req,db,now=Date.now()){
+ const token=cookie(req);if(!token)return null;
+ const owner=await ownerKey(token);
+ const result=await db.prepare('SELECT owner FROM demo_sessions WHERE owner=? AND expires_at>?').bind(owner,now).all();
+ return result.results.length===1?owner:null;
+}
+async function issueSession(req,db){
+ const now=Date.now();
+ // Bound storage for the anonymous demonstration; session expiration is server-side.
+ await db.prepare('DELETE FROM bookings WHERE date<=? OR NOT EXISTS (SELECT 1 FROM demo_sessions WHERE demo_sessions.owner=bookings.owner AND expires_at>?)').bind(dateRange().today,now).run();
+ await db.prepare('DELETE FROM demo_sessions WHERE expires_at<=?').bind(now).run();
+ const token=randomHex(32),owner=await ownerKey(token);
+ const result=await db.prepare('INSERT OR IGNORE INTO demo_sessions(owner,expires_at) SELECT ?,? WHERE (SELECT COUNT(*) FROM demo_sessions WHERE expires_at>?) < ?').bind(owner,now+SESSION_TTL,now,SESSION_CAP).run();
+ if(result.meta.changes!==1)return null;
+ return COOKIE+'='+token+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000';
+}
 async function readJson(req){
  if(!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers.get('content-type')||''))throw new Error('Tipo de contenido no admitido.');
  const size=req.headers.get('content-length');
@@ -53,24 +71,35 @@ async function readJson(req){
 }
 function exact(obj,keys){return Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k));}
 async function api(req,env,url){
- const token=cookie(req);if(!token)return fail('Abre la página para iniciar tu espacio de prueba.',401);
+ const allowed=url.pathname==='/api/bookings'?['GET','POST']:['/api/bookings/cancel','/api/session'].includes(url.pathname)?['POST']:null;
+ if(!allowed)return fail('Ruta no encontrada.',404);
+ if(!allowed.includes(req.method))return json({error:'Método no permitido.'},405,{Allow:allowed.join(', ')});
  if(req.headers.get('sec-fetch-site')==='cross-site')return fail('Origen no permitido.',403);
+ if(req.method==='POST'&&req.headers.get('origin')!==url.origin)return fail('Origen no permitido.',403);
  if(!env.DB)return fail('Base de datos no disponible.',503);
- const owner=await ownerKey(token);const db=env.DB;
+ const db=env.DB;
+ if(url.pathname==='/api/session'){
+  let body;try{body=await readJson(req);}catch{return fail('Solicitud inválida.',400);}
+  if(!exact(body,[]))return fail('Solicitud inválida.',400);
+  if(await activeOwner(req,db))return json({ready:true});
+  const session=await issueSession(req,db);
+  return session?json({ready:true},201,{'Set-Cookie':session}):fail('La demostración alcanzó su capacidad temporal.',429);
+ }
+ if(!cookie(req))return fail('Recarga la página para iniciar tu espacio de prueba.',401);
+ const owner=await activeOwner(req,db);
+ if(!owner)return fail('Tu espacio ha expirado o no existe. Recarga la página.',401);
  if(url.pathname==='/api/bookings'&&req.method==='GET'){
   const {today}=dateRange();
   const rows=await db.prepare('SELECT id,date,slot,service,mode FROM bookings WHERE owner=? AND date>? ORDER BY date,slot LIMIT 6').bind(owner,today).all();
   return json({bookings:rows.results,limit:LIMIT,scope:'private-browser-demo'});
  }
- if(req.method!=='POST')return json({error:'Método no permitido.'},405,{Allow:'GET, POST'});
- if(req.headers.get('origin')!==url.origin)return fail('Origen no permitido.',403);
  let body;try{body=await readJson(req);}catch{return fail('Solicitud inválida o demasiado grande.',400);}
  if(url.pathname==='/api/bookings'){
   if(!exact(body,['date','slot','service','mode','consent'])||!validDate(body.date)||!SLOTS.has(body.slot)||!SERVICES.has(body.service)||!MODES.has(body.mode)||body.consent!==true)return fail('Datos de reserva inválidos.',400);
   const id='DEMO-'+randomHex(16).toUpperCase();
   const {today}=dateRange();
   // Atomic INSERT: both quota and unique slot enforced in SQLite, not in browser.
-  const result=await db.prepare('INSERT OR IGNORE INTO bookings(id,owner,date,slot,service,mode,created_at) SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM bookings WHERE owner=? AND date>?) < ?').bind(id,owner,body.date,body.slot,body.service,body.mode,Date.now(),owner,today,LIMIT).run();
+  const result=await db.prepare('INSERT OR IGNORE INTO bookings(id,owner,date,slot,service,mode,created_at) SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM bookings WHERE owner=? AND date>?) < ? AND EXISTS (SELECT 1 FROM demo_sessions WHERE owner=? AND expires_at>?)').bind(id,owner,body.date,body.slot,body.service,body.mode,Date.now(),owner,today,LIMIT,owner,Date.now()).run();
   if(result.meta.changes!==1)return fail('Horario ocupado o límite de seis reservas alcanzado.',409);
   return json({booking:{id,date:body.date,slot:body.slot,service:body.service,mode:body.mode}},201);
  }
@@ -90,9 +119,7 @@ export default {
    if(url.pathname==='/index.html')return new Response(null,{status:308,headers:headers('text/plain',{Location:'/'})});
    const item=ASSETS[url.pathname];if(!item)return fail('Página no encontrada.',404);
    const h=headers(item.type);
-   if(url.pathname==='/'){
-    if(!cookie(req))h.append('Set-Cookie',COOKIE+'='+randomHex(32)+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000');
-   }else{h.set('Cache-Control','public, max-age=3600');}
+   if(url.pathname!=='/')h.set('Cache-Control','public, max-age=3600');
    const data=item.base64?Uint8Array.from(atob(item.base64),c=>c.charCodeAt(0)):item.text;
    return new Response(req.method==='HEAD'?null:data,{headers:h});
   }catch{return fail('Servicio temporalmente no disponible. Intenta otra vez.',503);}

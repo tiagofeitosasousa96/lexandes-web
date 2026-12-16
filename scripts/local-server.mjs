@@ -8,9 +8,11 @@ const port=Number(option('--port',process.env.PORT||5173));
 const listenHost=option('--host','127.0.0.1');
 const server=createServer(async(req,res)=>{
  try{
-  const proto=(req.headers['x-forwarded-proto']||'http').split(',')[0];
-  const host=req.headers['x-forwarded-host']||req.headers.host;
-  const url=new URL(req.url,proto+'://'+host);
+  // Local-only server: do not trust client-supplied forwarded headers.
+  const host=req.headers.host;
+  if(!host||!/^localhost(?::\d+)?$|^127\.0\.0\.1(?::\d+)?$|^\[::1\](?::\d+)?$/i.test(host)){res.writeHead(400);res.end('Host local inválido');return;}
+  if(!req.url.startsWith('/')||req.url.startsWith('//')){res.writeHead(400);res.end('Ruta inválida');return;}
+  const url=new URL('http://'+host+req.url);
   const init={method:req.method,headers:req.headers};
   if(!['GET','HEAD'].includes(req.method)){init.body=Readable.toWeb(req);init.duplex='half';}
   const response=await worker.fetch(new Request(url,init),env);
@@ -18,4 +20,4 @@ const server=createServer(async(req,res)=>{
   if(response.body)Readable.fromWeb(response.body).pipe(res);else res.end();
  }catch{res.writeHead(500);res.end('Error de prueba local');}
 });
-server.listen(port,listenHost,()=>console.log('LexAndes local SQLite en puerto '+port));
+server.listen(port,listenHost,()=>console.log('LexAndes local SQLite en puerto '+server.address().port));
