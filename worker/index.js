@@ -9,6 +9,8 @@ const MAX_BYTES=2048;
 const LIMIT=6;
 const SESSION_TTL=30*86400000;
 const SESSION_CAP=1000;
+const SESSION_BURST=30;
+const SESSION_WINDOW_MS=60000;
 function randomHex(n){return Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('');}
 function dateRange(){
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
@@ -48,12 +50,13 @@ async function activeOwner(req,db,now=Date.now()){
 }
 async function issueSession(req,db){
  const now=Date.now();
- // Bound storage for the anonymous demonstration; session expiration is server-side.
+ // Bound storage and session-issuance bursts for the anonymous demonstration.
+ const token=randomHex(32),owner=await ownerKey(token);
+ const result=await db.prepare('INSERT OR IGNORE INTO demo_sessions(owner,expires_at) SELECT ?,? WHERE (SELECT COUNT(*) FROM demo_sessions WHERE expires_at>?) < ? AND (SELECT COUNT(*) FROM demo_sessions WHERE expires_at>?) < ?').bind(owner,now+SESSION_TTL,now,SESSION_CAP,now+SESSION_TTL-SESSION_WINDOW_MS,SESSION_BURST).run();
+ if(result.meta.changes!==1)return null;
+ // Only successful issuance triggers bounded expiration cleanup.
  await db.prepare('DELETE FROM bookings WHERE date<=? OR NOT EXISTS (SELECT 1 FROM demo_sessions WHERE demo_sessions.owner=bookings.owner AND expires_at>?)').bind(dateRange().today,now).run();
  await db.prepare('DELETE FROM demo_sessions WHERE expires_at<=?').bind(now).run();
- const token=randomHex(32),owner=await ownerKey(token);
- const result=await db.prepare('INSERT OR IGNORE INTO demo_sessions(owner,expires_at) SELECT ?,? WHERE (SELECT COUNT(*) FROM demo_sessions WHERE expires_at>?) < ?').bind(owner,now+SESSION_TTL,now,SESSION_CAP).run();
- if(result.meta.changes!==1)return null;
  return COOKIE+'='+token+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000';
 }
 async function readJson(req){
@@ -119,7 +122,7 @@ export default {
    if(url.pathname==='/index.html')return new Response(null,{status:308,headers:headers('text/plain',{Location:'/'})});
    const item=ASSETS[url.pathname];if(!item)return fail('Página no encontrada.',404);
    const h=headers(item.type);
-   if(url.pathname!=='/')h.set('Cache-Control','public, max-age=3600');
+   if(!['/','/app.js'].includes(url.pathname))h.set('Cache-Control','public, max-age=3600');
    const data=item.base64?Uint8Array.from(atob(item.base64),c=>c.charCodeAt(0)):item.text;
    return new Response(req.method==='HEAD'?null:data,{headers:h});
   }catch{return fail('Servicio temporalmente no disponible. Intenta otra vez.',503);}

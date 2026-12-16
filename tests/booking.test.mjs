@@ -138,3 +138,14 @@ test('request content must be valid JSON and session body empty',async()=>{
   assert.equal((await call(db,'/api/bookings/cancel',{method:'OPTIONS'})).headers.get('allow'),'POST');
  }finally{db.close();}
 });
+
+test('anonymous session creation has a global burst ceiling without blocking existing sessions',async()=>{
+ const db=openDb();try{
+  const c=await session(db);
+  for(let i=0;i<29;i++)assert.equal((await post(db,'','/api/session',{})).status,201);
+  assert.equal((await post(db,'','/api/session',{})).status,429);
+  assert.equal((await post(db,c,'/api/session',{})).status,200);
+  assert.equal((await list(db,c)).status,200);
+  assert.match((await call(db,'/app.js?v=4')).headers.get('cache-control'),/no-store/);
+ }finally{db.close();}
+});
