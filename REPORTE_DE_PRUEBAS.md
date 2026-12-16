@@ -49,3 +49,7 @@ Ejecutar `npm run build && npm test` con Node.js 24. Se utiliza SQLite local rea
 La agenda utiliza D1 y una cookie de navegador para crear espacios aislados con seis reservas futuras por espacio. No es una agenda global de clientes reales, no solicita información personal y no existe un inicio de sesión para personal de un despacho. Falta auditoría de seguridad independiente, autenticación y roles para uso real, limitación global de abuso y retención programada. No se evaluó posicionamiento real en Google; noindex se mantiene intencionadamente. No se integra WhatsApp Business real ni se envían mensajes automáticos. La API está diseñada para pruebas ficticias, no para datos de producción. La aceptación de ValoraWeb depende de sus criterios de evaluación específicos.
 
 Este archivo ZIP es una copia portable del código revisado, sin ID de proyecto hospedado ni credenciales. Para probar localmente, Node.js 24 y los comandos del README.
+
+## Revalidación para sincronización de GitHub (16/12/2026)
+
+Se recuperó el paquete completo de v3 y se ejecutó nuevamente `npm run build && npm test` con Node.js 24.24.0: 7 pruebas aprobadas, 0 fallidas. Se verificaron los archivos de interfaz, servidor, migración y adaptador SQLite. El resultado es local; el estado de ejecución de GitHub Actions debe consultarse por separado.

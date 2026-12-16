@@ -71,3 +71,7 @@ Título, descripción, idioma es-CL, estructura semántica, URL canónica, Open 
 - Cancelación: registro eliminado y horario nuevamente disponible.
 - Google Maps: carga del mapa real de la ubicación pública de referencia comprobada.
 - WhatsApp: diálogo y enlace visibles; no se envió ningún mensaje.
+
+### Repositorio GitHub
+
+La fuente canónica de la interfaz está en `web/`. Las copias de HTML, CSS, JavaScript y recursos de la raíz se conservan por compatibilidad con la entrega anterior; no se deben usar como despliegue estático funcional de la agenda. Para ejecutar la versión completa, seguir los comandos npm y usar el servidor local o el alojamiento compatible con Worker y D1. El flujo GitHub Actions verifica compilación y pruebas; no despliega un backend en GitHub Pages.

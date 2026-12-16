@@ -1,0 +1,4 @@
+# Demo: permit crawling to read noindex, do not index the fictitious firm.
+User-agent: *
+Allow: /
+Disallow: /api/

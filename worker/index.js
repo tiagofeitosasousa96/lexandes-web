@@ -1,0 +1,100 @@
+// The build injects ASSETS and JSONLD_HASH. No secrets or dependencies.
+const SERVICES=new Set(['Civil','Familia','Laboral','Empresarial','Inmobiliario','General']);
+const SLOTS=new Set(['09:00','10:00','11:30','14:00','15:30','17:00']);
+const MODES=new Set(['Videollamada','Presencial']);
+const COOKIE='__Host-lexandes';
+const TOKEN=/^[a-f0-9]{64}$/;
+const REF=/^DEMO-[A-F0-9]{32}$/;
+const MAX_BYTES=2048;
+const LIMIT=6;
+function randomHex(n){return Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('');}
+function dateRange(){
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+ const p=t=>Number(parts.find(x=>x.type===t).value);
+ const start=new Date(Date.UTC(p('year'),p('month')-1,p('day')));
+ return {today:start.toISOString().slice(0,10),last:new Date(start.getTime()+30*86400000).toISOString().slice(0,10)};
+}
+function validDate(v){
+ if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;
+ const d=new Date(v+'T00:00:00Z');if(!Number.isFinite(d.valueOf())||d.toISOString().slice(0,10)!==v)return false;
+ const {today,last}=dateRange();return v>today&&v<=last&&d.getUTCDay()>0&&d.getUTCDay()<6;
+}
+function headers(type,extra={}){
+ return new Headers({
+ 'Content-Type':type,'Content-Security-Policy':"default-src 'none'; script-src 'self' 'sha256-"+JSONLD_HASH+"'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src https://www.google.com https://maps.google.com; form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'",
+ 'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer',
+ 'Permissions-Policy':'camera=(), microphone=(), geolocation=(), payment=()',
+ 'Strict-Transport-Security':'max-age=31536000','X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store',...extra});
+}
+const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:headers('application/json; charset=utf-8',extra)});
+const fail=(message,status)=>json({error:message},status);
+function cookie(req){
+ const pairs=(req.headers.get('cookie')||'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(COOKIE+'='));
+ if(pairs.length!==1)return null;
+ const token=pairs[0].slice(COOKIE.length+1);
+ return TOKEN.test(token)?token:null;
+}
+async function ownerKey(token){
+ const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token)));
+ return Array.from(h,b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function readJson(req){
+ if(!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers.get('content-type')||''))throw new Error('Tipo de contenido no admitido.');
+ const size=req.headers.get('content-length');
+ if(size!==null&&(!/^\d+$/.test(size)||Number(size)>MAX_BYTES))throw new Error('Solicitud demasiado grande.');
+ if(!req.body)throw new Error('Solicitud vacía.');
+ const reader=req.body.getReader();let total=0;const chunks=[];
+ try{while(true){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>MAX_BYTES){await reader.cancel();throw new Error('Solicitud demasiado grande.');}chunks.push(value);}}
+ finally{reader.releaseLock();}
+ const all=new Uint8Array(total);let pos=0;for(const b of chunks){all.set(b,pos);pos+=b.length;}
+ const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(all));
+ if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Solicitud inválida.');
+ return data;
+}
+function exact(obj,keys){return Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k));}
+async function api(req,env,url){
+ const token=cookie(req);if(!token)return fail('Abre la página para iniciar tu espacio de prueba.',401);
+ if(req.headers.get('sec-fetch-site')==='cross-site')return fail('Origen no permitido.',403);
+ if(!env.DB)return fail('Base de datos no disponible.',503);
+ const owner=await ownerKey(token);const db=env.DB;
+ if(url.pathname==='/api/bookings'&&req.method==='GET'){
+  const {today}=dateRange();
+  const rows=await db.prepare('SELECT id,date,slot,service,mode FROM bookings WHERE owner=? AND date>? ORDER BY date,slot LIMIT 6').bind(owner,today).all();
+  return json({bookings:rows.results,limit:LIMIT,scope:'private-browser-demo'});
+ }
+ if(req.method!=='POST')return json({error:'Método no permitido.'},405,{Allow:'GET, POST'});
+ if(req.headers.get('origin')!==url.origin)return fail('Origen no permitido.',403);
+ let body;try{body=await readJson(req);}catch{return fail('Solicitud inválida o demasiado grande.',400);}
+ if(url.pathname==='/api/bookings'){
+  if(!exact(body,['date','slot','service','mode','consent'])||!validDate(body.date)||!SLOTS.has(body.slot)||!SERVICES.has(body.service)||!MODES.has(body.mode)||body.consent!==true)return fail('Datos de reserva inválidos.',400);
+  const id='DEMO-'+randomHex(16).toUpperCase();
+  const {today}=dateRange();
+  // Atomic INSERT: both quota and unique slot enforced in SQLite, not in browser.
+  const result=await db.prepare('INSERT OR IGNORE INTO bookings(id,owner,date,slot,service,mode,created_at) SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM bookings WHERE owner=? AND date>?) < ?').bind(id,owner,body.date,body.slot,body.service,body.mode,Date.now(),owner,today,LIMIT).run();
+  if(result.meta.changes!==1)return fail('Horario ocupado o límite de seis reservas alcanzado.',409);
+  return json({booking:{id,date:body.date,slot:body.slot,service:body.service,mode:body.mode}},201);
+ }
+ if(url.pathname==='/api/bookings/cancel'){
+  if(!exact(body,['id'])||typeof body.id!=='string'||!REF.test(body.id))return fail('Referencia inválida.',400);
+  const result=await db.prepare('DELETE FROM bookings WHERE owner=? AND id=?').bind(owner,body.id).run();
+  return result.meta.changes===1?json({cancelled:true}):fail('Reserva no encontrada en tu espacio.',404);
+ }
+ return fail('Ruta no encontrada.',404);
+}
+export default {
+ async fetch(req,env){
+  const url=new URL(req.url);
+  try{
+   if(url.pathname.startsWith('/api/'))return await api(req,env,url);
+   if(!['GET','HEAD'].includes(req.method))return json({error:'Método no permitido.'},405,{Allow:'GET, HEAD'});
+   if(url.pathname==='/index.html')return new Response(null,{status:308,headers:headers('text/plain',{Location:'/'})});
+   const item=ASSETS[url.pathname];if(!item)return fail('Página no encontrada.',404);
+   const h=headers(item.type);
+   if(url.pathname==='/'){
+    if(!cookie(req))h.append('Set-Cookie',COOKIE+'='+randomHex(32)+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000');
+   }else{h.set('Cache-Control','public, max-age=3600');}
+   const data=item.base64?Uint8Array.from(atob(item.base64),c=>c.charCodeAt(0)):item.text;
+   return new Response(req.method==='HEAD'?null:data,{headers:h});
+  }catch{return fail('Servicio temporalmente no disponible. Intenta otra vez.',503);}
+ }
+};
