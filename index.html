@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="LexAndes: demostración comercial de servicios jurídicos en Chile.">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src https://www.google.com https://maps.google.com; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>LexAndes | Estudio jurídico</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="topline"><span>LexAndes · Santiago de Chile</span><span>Demostración técnica · Firma ficticia</span></div>
+<header class="header">
+<a class="brand" href="#inicio" aria-label="LexAndes inicio"><span class="brandmark" aria-hidden="true">LA</span><span>LexAndes<small>ESTUDIO JURÍDICO</small></span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="navigation">Menú</button>
+<nav id="navigation" aria-label="Navegación principal"><a href="#servicios">Áreas de práctica</a><a href="#metodo">Nuestro enfoque</a><a href="#ubicacion">Ubicación</a><a class="button small" href="#agenda">Agendar consulta</a></nav>
+</header>
+<main id="contenido">
+<section class="hero section" id="inicio">
+<div class="hero-copy"><p class="eyebrow">ASESORÍA JURÍDICA A MEDIDA</p><h1>Las decisiones importantes<br>merecen <em>claridad.</em></h1><p class="intro">Una propuesta jurídica para personas y empresas: escucha, análisis y una estrategia que se adapta a tu situación.</p><div class="actions"><a class="button" href="#agenda">Reservar una consulta</a><button class="text-button" type="button" data-whatsapp>Consultar por WhatsApp</button></div><p class="fine">Modalidad presencial o por videollamada. Demostración sin atención real.</p></div>
+<figure class="hero-photo"><img src="hero.webp" alt="Oficina jurídica conceptual con vista a Santiago y la cordillera" width="1500" height="844"><figcaption>Santiago de Chile · imagen conceptual</figcaption></figure>
+<div class="hero-bottom"><div><strong>Personas</strong><p>Familia, patrimonio y relaciones laborales.</p></div><div><strong>Empresas</strong><p>Contratos, actividad comercial y prevención de conflictos.</p></div><div><strong>Primera consulta</strong><p>Selecciona el área y un horario disponible.</p></div></div>
+</section>
+<section class="section practice" id="servicios">
+<div class="section-heading"><p class="eyebrow">ÁREAS DE PRÁCTICA</p><h2>Una respuesta para cada necesidad.</h2><p>Elige el área que se ajuste a tu caso y pasa directamente a la agenda.</p></div>
+<div class="practice-list">
+<article class="practice-row"><div class="practice-icon" aria-hidden="true">C</div><div><h3>Derecho civil</h3><p>Contratos, obligaciones y controversias patrimoniales.</p></div><button type="button" class="text-button" data-service="Civil">Agendar</button></article>
+<article class="practice-row"><div class="practice-icon" aria-hidden="true">F</div><div><h3>Derecho de familia</h3><p>Orientación en asuntos familiares y acuerdos personales.</p></div><button type="button" class="text-button" data-service="Familia">Agendar</button></article>
+<article class="practice-row"><div class="practice-icon" aria-hidden="true">L</div><div><h3>Derecho laboral</h3><p>Contratos de trabajo y conflictos laborales.</p></div><button type="button" class="text-button" data-service="Laboral">Agendar</button></article>
+<article class="practice-row"><div class="practice-icon" aria-hidden="true">E</div><div><h3>Derecho empresarial</h3><p>Organización comercial, contratos y gestión de riesgos.</p></div><button type="button" class="text-button" data-service="Empresarial">Agendar</button></article>
+<article class="practice-row"><div class="practice-icon" aria-hidden="true">I</div><div><h3>Derecho inmobiliario</h3><p>Documentos, arrendamientos y operaciones inmobiliarias.</p></div><button type="button" class="text-button" data-service="Inmobiliario">Agendar</button></article>
+<article class="practice-row"><div class="practice-icon" aria-hidden="true">G</div><div><h3>Consulta general</h3><p>Identificación del área jurídica y los próximos pasos.</p></div><button type="button" class="text-button" data-service="General">Agendar</button></article>
+</div></section>
+<section id="metodo" class="method"><div class="section"><div><p class="eyebrow">NUESTRO ENFOQUE</p><h2>Primero entender.<br>Después actuar.</h2></div><ol><li><strong>Escucha inicial</strong><p>Identificar la situación y las necesidades de la persona.</p></li><li><strong>Evaluación</strong><p>Revisar alternativas y definir un alcance de trabajo.</p></li><li><strong>Propuesta</strong><p>Presentar condiciones y honorarios antes de contratar.</p></li></ol></div></section>
+<section id="agenda" class="section booking"><div class="section-heading"><p class="eyebrow">AGENDA ONLINE</p><h2>Reserva tu primera consulta.</h2><p>Selecciona un día hábil y un horario de prueba. Todos los horarios se muestran en hora de Santiago (Chile).</p><p class="demo-note">Agenda simulada. No crea una cita real. Utiliza exclusivamente datos ficticios.</p></div>
+<div class="booking-card">
+<div class="calendar-panel"><label for="service">Área jurídica</label><select id="service" name="service" required><option value="">Selecciona un área</option><option>Civil</option><option>Familia</option><option>Laboral</option><option>Empresarial</option><option>Inmobiliario</option><option>General</option></select>
+<div class="calendar-heading"><button id="prev-month" type="button" aria-label="Mes anterior">‹</button><h3 id="month-title" aria-live="polite"></h3><button id="next-month" type="button" aria-label="Mes siguiente">›</button></div>
+<div class="calendar" aria-label="Calendario de disponibilidad"><div class="weekdays" aria-hidden="true"><span>Lu</span><span>Ma</span><span>Mi</span><span>Ju</span><span>Vi</span><span>Sá</span><span>Do</span></div><div id="calendar-days" class="calendar-days"></div></div><p class="fine calendar-legend">Fechas disponibles · lunes a viernes · próximos 30 días</p>
+<h3 id="date-heading" class="slot-title">Selecciona una fecha</h3><div id="slots" class="slots" aria-label="Horarios disponibles"></div><p id="slot-status" class="fine" aria-live="polite">Elige primero un día en el calendario.</p></div>
+<div class="booking-form"><h3>Datos de la reserva</h3><p id="selection" class="selection" aria-live="polite">Selecciona el área, día y horario.</p><form id="lead-form" autocomplete="off">
+<label>Nombre ficticio<input id="name" name="name" type="text" maxlength="80" placeholder="Ana Demo" required></label>
+<label>Correo ficticio<input id="email" name="email" type="email" maxlength="120" placeholder="ana@example.com" required></label>
+<fieldset><legend>Modalidad</legend><div class="radios"><label><input type="radio" name="mode" value="Videollamada" checked> Videollamada</label><label><input type="radio" name="mode" value="Presencial"> Presencial</label></div></fieldset>
+<label class="consent"><input type="checkbox" name="consent" required><span>Entiendo que es una prueba y utilizaré datos ficticios.</span></label>
+<button type="submit" class="button full">Confirmar reserva de prueba</button><button type="button" class="text-button" id="sample">Usar datos de ejemplo</button><p class="error" id="form-error" role="alert"></p></form>
+<div id="confirmation" class="confirmed" hidden tabindex="-1" aria-live="polite"><h3>Reserva de prueba confirmada</h3><p>Guardada únicamente durante esta sesión de la página. No se ha enviado ningún dato.</p><dl id="summary"></dl><button id="download" class="button full" type="button">Descargar comprobante</button><button id="reset" class="text-button" type="button">Hacer otra reserva</button></div>
+</div></div>
+</section>
+<section id="ubicacion" class="section location"><div><p class="eyebrow">CONTACTO Y UBICACIÓN</p><h2>Conversemos.</h2><p>Prueba el acceso a canales de atención y una ubicación de referencia en Santiago.</p><div class="address"><strong>Oficina ficticia</strong><p>Santiago Centro, Región Metropolitana, Chile.<br>Sin domicilio comercial ni teléfono reales.</p></div><div class="actions"><button class="button" type="button" data-whatsapp>Probar WhatsApp</button><a class="text-button" href="https://www.google.com/maps/search/?api=1&amp;query=Plaza%20de%20Armas%20Santiago%20Chile" target="_blank" rel="noopener noreferrer">Abrir Google Maps</a></div></div>
+<div class="map-box" id="map-box"><div id="map-placeholder" class="map-placeholder"><div class="map-pin" aria-hidden="true">●</div><strong>Plaza de Armas, Santiago</strong><p>Punto público de referencia; no representa una dirección de LexAndes.</p><button class="button full" id="load-map" type="button">Cargar Google Maps</button><small>Al continuar se conecta a Google Maps.</small></div><iframe id="map-frame" title="Google Maps: punto de referencia público en Santiago" loading="lazy" referrerpolicy="no-referrer" hidden></iframe><div class="map-caption">Ubicación ilustrativa · Plaza de Armas, Santiago</div></div></section>
+<section class="section faq" id="preguntas"><div><p class="eyebrow">PREGUNTAS FRECUENTES</p><h2>Antes de reservar.</h2></div><div><details><summary>¿La reserva es real?</summary><p>No. Es un entorno técnico de prueba; las reservas solo existen en la sesión actual de tu navegador.</p></details><details><summary>¿Cuánto cuesta la consulta?</summary><p>La demostración no cobra ni procesa pagos. Un estudio real informaría las condiciones y los honorarios.</p></details><details><summary>¿Se envían mis datos?</summary><p>No se transmiten datos de la reserva. Google Maps y WhatsApp se abren únicamente si eliges sus controles.</p></details></div></section>
+</main>
+<footer><div class="brand"><span class="brandmark">LA</span><span>LexAndes<small>ESTUDIO JURÍDICO</small></span></div><p>Firma ficticia. Proyecto técnico de Tiago Feitosa Sousa para evaluación de ValoraWeb. No constituye asesoría legal.</p><a href="#inicio">Volver al inicio</a></footer>
+<button type="button" class="floating-chat" data-whatsapp aria-label="Abrir demostración de WhatsApp">WhatsApp</button>
+<dialog id="wa-dialog" aria-labelledby="wa-title"><div class="dialog-head"><h3 id="wa-title">WhatsApp · prueba de contacto</h3><button id="close-dialog" aria-label="Cerrar" type="button">×</button></div><div class="chat-bubble">Hola, me gustaría consultar por un servicio jurídico. Este es un mensaje de demostración.</div><p>Sin número real. Puedes copiar este mensaje o abrir el selector de contactos de WhatsApp y elegir tú mismo un destinatario. No se envía automáticamente.</p><button type="button" id="copy-message" class="button full">Copiar mensaje</button><a id="wa-link" class="text-button" href="https://wa.me/?text=Hola%2C%20me%20gustar%C3%ADa%20consultar%20por%20un%20servicio%20jur%C3%ADdico.%20Mensaje%20de%20demostraci%C3%B3n." target="_blank" rel="noopener noreferrer">Abrir WhatsApp (elegir contacto)</a><p id="copy-status" role="status" class="fine"></p></dialog>
+</body></html>
